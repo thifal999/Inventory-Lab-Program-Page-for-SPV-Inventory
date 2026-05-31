@@ -5,6 +5,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\LaboratoryController;
+use App\Http\Controllers\LabRequestController;
 
 // Route Tampilan Login
 Route::get('/', [AuthController::class, 'index'])->name('login');
@@ -37,3 +38,23 @@ Route::post('/dashboard/laboratory', [LaboratoryController::class, 'store'])->na
 Route::put('/dashboard/laboratory/{lab_id}', [LaboratoryController::class, 'update'])->name('laboratory.update');
 Route::delete('/dashboard/laboratory/{lab_id}', [LaboratoryController::class, 'destroy'])->name('laboratory.destroy');
 Route::get('/dashboard/laboratory/export/pdf', [LaboratoryController::class, 'exportPdf'])->name('laboratory.export.pdf');
+
+// =============================================
+// LAB REQUEST ROUTES
+// =============================================
+Route::get('/dashboard/lab-request', [LabRequestController::class, 'index'])
+    ->name('lab-request.index');
+
+// Update status SATU item: pakai requestId + asetId sebagai parameter
+Route::post('/dashboard/lab-request/{requestId}/item/{asetId}/status',
+    [LabRequestController::class, 'updateItemStatus'])
+    ->name('lab-request.item.status');
+
+// Bulk update (Approve All / Reject All): pakai requestId
+Route::post('/dashboard/lab-request/{requestId}/bulk',
+    [LabRequestController::class, 'bulkUpdateStatus'])
+    ->name('lab-request.bulk.status');
+
+Route::get('/dashboard/lab-request/export/pdf',
+    [LabRequestController::class, 'exportPdf'])
+    ->name('lab-request.export.pdf');

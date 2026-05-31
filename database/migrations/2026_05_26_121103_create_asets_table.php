@@ -13,8 +13,6 @@ public function up()
 {
     Schema::create('asets', function (Blueprint $table) {
         $table->id();
-        $table->unsignedBigInteger('lab_id')->nullable();
-        $table->foreign('lab_id')->references('lab_id')->on('labs')->cascadeOnDelete();
         $table->string('nama_aset');
         $table->integer('jumlah_aset');
         $table->integer('jumlah_aset_rusak')->default(0);

@@ -11,10 +11,14 @@ use Barryvdh\DomPDF\Facade\Pdf;
 
 class LaboratoryController extends Controller
 {
+    // =========================================================
+    // INDEX — Tampilkan halaman daftar lab
+    // =========================================================
     public function index(Request $request)
     {
         $search = $request->input('search');
 
+        // Eager load relasi M:N; asets sudah melalui pivot table
         $labs = Lab::with(['users', 'pcs', 'asets'])
             ->when($search, function ($query) use ($search) {
                 $query->where('nama_lab', 'like', "%{$search}%")
@@ -25,7 +29,8 @@ class LaboratoryController extends Controller
 
         $allUsers = User::with('lab')->where('status_aktif', true)->get();
 
-        // Siapkan data dalam format JSON untuk Alpine.js
+        // Siapkan data JSON untuk Alpine.js
+        // PERUBAHAN UTAMA: jumlah_aset sekarang diambil dari pivot->stok_di_lab
         $labsJson = $labs->map(function ($lab) {
             return [
                 'lab_id'    => $lab->lab_id,
@@ -44,10 +49,11 @@ class LaboratoryController extends Controller
                     'cpu_fan'     => $pc->cpu_fan ?? '',
                     'keterangan'  => $pc->keterangan ?? '',
                 ])->values()->all(),
+                // PENTING: jumlah_aset diisi dari stok_di_lab (pivot), bukan dari aset global
                 'asets' => $lab->asets->map(fn ($a) => [
                     'id'          => $a->id,
                     'nama_aset'   => $a->nama_aset,
-                    'jumlah_aset' => $a->jumlah_aset,
+                    'jumlah_aset' => $a->pivot->stok_di_lab, // <-- DARI PIVOT
                     'kategori'    => $a->kategori,
                     'lokasi'      => $a->lokasi,
                 ])->values()->all(),
@@ -59,18 +65,22 @@ class LaboratoryController extends Controller
             ];
         })->values()->all();
 
-        $activeMenu = 'laboratory';
-        $allUsersJson = $allUsers->map(fn($u) => [
-        'user_id' => $u->user_id,
-        'nama'    => $u->nama,
-        'role'    => $u->role,
+        $allUsersJson = $allUsers->map(fn ($u) => [
+            'user_id' => $u->user_id,
+            'nama'    => $u->nama,
+            'role'    => $u->role,
         ])->values()->all();
 
+        $activeMenu = 'laboratory';
+
         return view('dashboard.laboratory.index', compact(
-        'labs', 'allUsers', 'search', 'labsJson', 'allUsersJson', 'activeMenu'
+            'labs', 'allUsers', 'search', 'labsJson', 'allUsersJson', 'activeMenu'
         ));
     }
 
+    // =========================================================
+    // STORE — Simpan lab baru (beserta aset dan pengurus)
+    // =========================================================
     public function store(Request $request)
     {
         $request->validate([
@@ -84,22 +94,36 @@ class LaboratoryController extends Controller
             'user_ids.*'             => 'exists:users,user_id',
         ]);
 
+        // 1. Buat Lab baru
         $lab = Lab::create([
             'nama_lab'  => $request->nama_lab,
             'kapasitas' => $request->kapasitas,
         ]);
 
+        // 2. Buat Aset dan hubungkan ke Lab via pivot (M:N)
         foreach ($request->assets as $assetData) {
-            Aset::create([
-                'lab_id'            => $lab->lab_id,
-                'nama_aset'         => $assetData['nama_aset'],
-                'jumlah_aset'       => $assetData['jumlah_aset'],
-                'jumlah_aset_rusak' => 0,
-                'kategori'          => $assetData['kategori'],
-                'lokasi'            => 'Lab',
+            // Cari aset yang sudah ada dengan nama & kategori sama,
+            // atau buat baru jika belum ada
+            $aset = Aset::firstOrCreate(
+                [
+                    'nama_aset' => $assetData['nama_aset'],
+                    'kategori'  => $assetData['kategori'],
+                ],
+                [
+                    'jumlah_aset'       => $assetData['jumlah_aset'],
+                    'jumlah_aset_rusak' => 0,
+                    'lokasi'            => 'Lab',
+                ]
+            );
+
+            // attach() = menambahkan baris baru di pivot table lab_aset
+            // stok_di_lab = jumlah aset yang dimiliki lab ini secara spesifik
+            $lab->asets()->attach($aset->id, [
+                'stok_di_lab' => $assetData['jumlah_aset'],
             ]);
         }
 
+        // 3. Assign Pengurus Lab
         User::whereIn('user_id', $request->user_ids)
             ->update(['lab_id' => $lab->lab_id]);
 
@@ -107,29 +131,39 @@ class LaboratoryController extends Controller
             ->with('success', 'Laboratorium baru berhasil dibuat!');
     }
 
+    // =========================================================
+    // UPDATE — Edit data lab (kapasitas, PC, aset)
+    // =========================================================
     public function update(Request $request, $lab_id)
     {
         $lab = Lab::findOrFail($lab_id);
         $isAnyChanged = false;
 
-        // Hapus aset yang ditandai untuk dihapus
+        // ---------------------------------------------------
+        // HAPUS ASET dari pivot (detach, bukan delete aset-nya)
+        // ---------------------------------------------------
         if ($request->has('delete_asset_ids') && is_array($request->delete_asset_ids)) {
-            $deleted = Aset::whereIn('id', $request->delete_asset_ids)
-                ->where('lab_id', $lab->lab_id)
-                ->delete();
-            if ($deleted > 0) {
+            // detach() = HANYA menghapus baris di pivot table lab_aset
+            // Aset-nya sendiri TIDAK dihapus, karena mungkin dimiliki lab lain juga
+            $toDetach = array_filter($request->delete_asset_ids);
+            if (!empty($toDetach)) {
+                $lab->asets()->detach($toDetach);
                 $isAnyChanged = true;
             }
         }
 
-        // Update kapasitas (Step 1)
+        // ---------------------------------------------------
+        // UPDATE KAPASITAS LAB (Step 1)
+        // ---------------------------------------------------
         if ($request->filled('kapasitas') && (int) $request->kapasitas !== (int) $lab->kapasitas) {
             $lab->kapasitas = $request->kapasitas;
             $lab->save();
             $isAnyChanged = true;
         }
 
-        // Update PC (Step 2)
+        // ---------------------------------------------------
+        // UPDATE DATA PC (Step 2)
+        // ---------------------------------------------------
         if ($request->has('pcs') && is_array($request->pcs)) {
             foreach ($request->pcs as $pcId => $pcData) {
                 $pc = Pc::findOrFail($pcId);
@@ -141,25 +175,58 @@ class LaboratoryController extends Controller
             }
         }
 
-        // Update / Tambah Aset (Step 3)
+        // ---------------------------------------------------
+        // UPDATE / TAMBAH ASET (Step 3)
+        // ---------------------------------------------------
         if ($request->has('assets') && is_array($request->assets)) {
             foreach ($request->assets as $assetId => $assetData) {
+
                 if (str_starts_with((string) $assetId, 'new_')) {
-                    Aset::create([
-                        'lab_id'            => $lab->lab_id,
-                        'nama_aset'         => $assetData['nama_aset'],
-                        'jumlah_aset'       => $assetData['jumlah_aset'],
-                        'jumlah_aset_rusak' => 0,
-                        'kategori'          => $assetData['kategori'],
-                        'lokasi'            => $assetData['lokasi'] ?? 'Lab',
-                    ]);
-                    $isAnyChanged = true;
+                    // ── ASET BARU: Buat aset lalu attach ke lab ──────────
+                    $aset = Aset::firstOrCreate(
+                        [
+                            'nama_aset' => $assetData['nama_aset'],
+                            'kategori'  => $assetData['kategori'],
+                        ],
+                        [
+                            'jumlah_aset'       => $assetData['jumlah_aset'],
+                            'jumlah_aset_rusak' => 0,
+                            'lokasi'            => $assetData['lokasi'] ?? 'Lab',
+                        ]
+                    );
+
+                    // Cek jika aset ini sudah terhubung ke lab (hindari duplikat unique constraint)
+                    if (!$lab->asets()->where('asets.id', $aset->id)->exists()) {
+                        $lab->asets()->attach($aset->id, [
+                            'stok_di_lab' => $assetData['jumlah_aset'],
+                        ]);
+                        $isAnyChanged = true;
+                    }
+
                 } else {
-                    $asset = Aset::find($assetId);
-                    if ($asset) {
-                        $asset->fill($assetData);
-                        if ($asset->isDirty()) {
-                            $asset->save();
+                    // ── ASET EXISTING: Update nama aset + update stok di pivot ──
+                    $aset = Aset::find($assetId);
+                    if (!$aset) continue;
+
+                    // Update kolom nama_aset di tabel asets
+                    $oldNama = $aset->nama_aset;
+                    $aset->fill(['nama_aset' => $assetData['nama_aset']]);
+                    if ($aset->isDirty()) {
+                        $aset->save();
+                        $isAnyChanged = true;
+                    }
+
+                    // Update stok_di_lab di pivot table lab_aset
+                    // sync() tanpa detachOthers = hanya update pivot yang ada
+                    $pivotRow = $lab->asets()->where('asets.id', $assetId)->first();
+                    if ($pivotRow) {
+                        $currentStok = $pivotRow->pivot->stok_di_lab;
+                        $newStok     = (int) $assetData['jumlah_aset'];
+                        if ($currentStok !== $newStok) {
+                            // updateExistingPivot() = update kolom di pivot tanpa sync/detach
+                            $lab->asets()->updateExistingPivot($assetId, [
+                                'stok_di_lab' => $newStok,
+                            ]);
                             $isAnyChanged = true;
                         }
                     }
@@ -167,7 +234,7 @@ class LaboratoryController extends Controller
             }
         }
 
-        if (! $isAnyChanged) {
+        if (!$isAnyChanged) {
             return redirect()->back()->with('error', 'Tidak ada data yang diubah');
         }
 
@@ -175,19 +242,27 @@ class LaboratoryController extends Controller
             ->with('success', 'Data laboratorium berhasil diperbarui!');
     }
 
+    // =========================================================
+    // DESTROY — Hapus lab
+    // =========================================================
     public function destroy($lab_id)
     {
         $lab = Lab::findOrFail($lab_id);
+        // Catatan: pivot lab_aset otomatis terhapus karena onDelete('cascade')
         $lab->delete();
 
         return redirect()->route('laboratory.index')
             ->with('success', 'Laboratorium berhasil dihapus!');
     }
 
+    // =========================================================
+    // EXPORT PDF
+    // =========================================================
     public function exportPdf(Request $request)
     {
         $checkedLabs = $request->input('lab_ids', []);
 
+        // Eager load termasuk pivot stok_di_lab
         $labs = Lab::with(['pcs', 'asets', 'users'])
             ->whereIn('lab_id', $checkedLabs)
             ->get();

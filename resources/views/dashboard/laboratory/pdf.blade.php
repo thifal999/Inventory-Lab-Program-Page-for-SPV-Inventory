@@ -100,7 +100,7 @@
                 <tr>
                     <td>{{ $aset->nama_aset }}</td>
                     <td>{{ ucfirst($aset->kategori) }}</td>
-                    <td>{{ $aset->jumlah_aset }}</td>
+                    <td>{{ $aset->pivot->stok_di_lab ?? $aset->jumlah_aset }}</td>
                     <td>{{ $aset->jumlah_aset_rusak ?? 0 }}</td>
                     <td>{{ $aset->lokasi }}</td>
                 </tr>

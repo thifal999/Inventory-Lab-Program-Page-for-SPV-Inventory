@@ -25,7 +25,7 @@ class InventoryDatabaseSeeder extends Seeder
 
     public function run(): void
     {
-        DB::statement('PRAGMA foreign_keys = OFF');
+        DB::statement('SET FOREIGN_KEY_CHECKS=0');
 
         RequestKebutuhan::truncate();
         Pc::truncate();
@@ -33,10 +33,10 @@ class InventoryDatabaseSeeder extends Seeder
         User::truncate();
         Lab::truncate();
 
-        DB::statement('PRAGMA foreign_keys = ON');
+        DB::statement('SET FOREIGN_KEY_CHECKS=1');
 
         User::create([
-            'nama' => 'Thifal Ahmad',
+            'nama' => 'Thifal',
             'nim' => '2511501468',
             'username' => 'thifal123',
             'password' => Hash::make('password123'),
@@ -122,29 +122,32 @@ class InventoryDatabaseSeeder extends Seeder
         ];
 
         foreach ($electronicAssets as $asset) {
-            Aset::create([
-                'lab_id' => $lab->lab_id,
-                'nama_aset' => $asset['nama_aset'],
-                'jumlah_aset' => $asset['jumlah'],
-                'jumlah_aset_rusak' => $asset['rusak'],
-                'kategori' => 'electronic',
-                'lokasi' => 'Lab',
-            ]);
-        }
+        $aset = Aset::create([
+        'nama_aset'         => $asset['nama_aset'],
+        'jumlah_aset'       => $asset['jumlah'],
+        'jumlah_aset_rusak' => $asset['rusak'],
+        'kategori'          => 'electronic',
+        'lokasi'            => 'Lab',
+        ]);
+        $lab->asets()->attach($aset->id, [
+        'stok_di_lab' => $asset['jumlah'],
+        ]);
+    }
 
         foreach ($nonElectronicAssets as $asset) {
-            Aset::create([
-                'lab_id' => $lab->lab_id,
-                'nama_aset' => $asset['nama_aset'],
-                'jumlah_aset' => $asset['jumlah'],
-                'jumlah_aset_rusak' => $asset['rusak'],
-                'kategori' => 'non electronic',
-                'lokasi' => 'Lab',
-            ]);
-        }
+        $aset = Aset::create([
+        'nama_aset'         => $asset['nama_aset'],
+        'jumlah_aset'       => $asset['jumlah'],
+        'jumlah_aset_rusak' => $asset['rusak'],
+        'kategori'          => 'non electronic', // ← satu-satunya yang beda
+        'lokasi'            => 'Lab',
+        ]);
+        $lab->asets()->attach($aset->id, [
+        'stok_di_lab' => $asset['jumlah'],
+        ]);
+    }
 
         Aset::create([
-            'lab_id' => null,
             'nama_aset' => 'Stok Cadangan ' . $lab->nama_lab,
             'jumlah_aset' => 4,
             'jumlah_aset_rusak' => 0,
@@ -176,51 +179,69 @@ class InventoryDatabaseSeeder extends Seeder
     }
 
     /**
-     * @param  array<int, Lab>  $labs
+     * @param  array<int, Lab>   $labs
      * @param  array<int, User>  $labAdmins
      */
-    private function seedRequests(array $labs, array $labAdmins): void
-    {
-        $requestPlans = [
-            [
-                'lab_index' => 0,
-                'aset_name' => 'Monitor 24 inch',
-                'jumlah' => 5,
-                'keterangan' => 'Permintaan monitor tambahan untuk praktikum akuntansi.',
+private function seedRequests(array $labs, array $labAdmins): void
+{
+    $requestPlans = [
+        [
+            'lab_index'  => 0,
+            'admin_index'=> 0,
+            'items'      => [
+                ['aset_name' => 'Monitor 24 inch', 'jumlah' => 5,
+                 'keterangan' => 'Monitor tambahan untuk praktikum akuntansi.'],
+                ['aset_name' => 'Keyboard USB',    'jumlah' => 5,
+                 'keterangan' => 'Keyboard pengganti yang rusak.'],
             ],
-            [
-                'lab_index' => 1,
-                'aset_name' => 'Switch 24 Port',
-                'jumlah' => 2,
-                'keterangan' => 'Upgrade jaringan lab network untuk praktik routing.',
+        ],
+        [
+            'lab_index'  => 1,
+            'admin_index'=> 1,
+            'items'      => [
+                ['aset_name' => 'Switch 24 Port', 'jumlah' => 2,
+                 'keterangan' => 'Upgrade jaringan lab network.'],
+                ['aset_name' => 'Kabel LAN 5m',   'jumlah' => 10,
+                 'keterangan' => 'Kabel pengganti yang rusak.'],
             ],
-            [
-                'lab_index' => 3,
-                'aset_name' => 'Headset Lab',
-                'jumlah' => 8,
-                'keterangan' => 'Kebutuhan headset untuk kelas desain multimedia.',
+        ],
+        [
+            'lab_index'  => 3,
+            'admin_index'=> 3,
+            'items'      => [
+                ['aset_name' => 'Headset Lab', 'jumlah' => 8,
+                 'keterangan' => 'Headset untuk kelas desain multimedia.'],
             ],
-        ];
+        ],
+    ];
 
-        foreach ($requestPlans as $plan) {
-            $lab = $labs[$plan['lab_index']];
-            $aset = Aset::query()
-                ->where('lab_id', $lab->lab_id)
-                ->where('nama_aset', $plan['aset_name'])
-                ->first();
+    foreach ($requestPlans as $plan) {
+        $lab   = $labs[$plan['lab_index']];
+        $admin = $labAdmins[$plan['admin_index']];
 
-            if (! $aset) {
-                continue;
-            }
+        // 1. Buat header request (1 transaksi = 1 baris di request_kebutuhans)
+        $req = RequestKebutuhan::create([
+            'user_id'     => $admin->user_id,
+            'lab_id'      => $lab->lab_id,
+            'tanggal_req' => now()->subDays($plan['lab_index'] + 1)->toDateString(),
+            'status_req'  => 'Pending',
+        ]);
 
-            RequestKebutuhan::create([
-                'user_id' => $labAdmins[$plan['lab_index']]->user_id,
-                'aset_id' => $aset->id,
-                'tanggal_req' => now()->subDays($plan['lab_index'] + 1)->toDateString(),
-                'jumlah_request' => $plan['jumlah'],
-                'status_req' => 'Pending',
-                'keterangan_request' => $plan['keterangan'],
+        // 2. Attach semua item ke header via pivot aset_request
+        foreach ($plan['items'] as $itemPlan) {
+            $aset = Aset::whereHas('labs', fn ($q) => $q->where('labs.lab_id', $lab->lab_id))
+                        ->where('nama_aset', $itemPlan['aset_name'])
+                        ->first();
+
+            if (!$aset) continue;
+
+            // attach() = tambah baris baru di pivot table aset_request
+            $req->asets()->attach($aset->id, [
+                'jumlah_request'     => $itemPlan['jumlah'],
+                'keterangan_request' => $itemPlan['keterangan'],
+                'status_item'        => 'Pending',
             ]);
         }
     }
+}
 }

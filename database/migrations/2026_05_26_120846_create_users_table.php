@@ -10,9 +10,9 @@ public function up(): void
 {
     Schema::create('users', function (Blueprint $table) {
         $table->id('user_id');
-        // Hubungkan ke tabel labs pada kolom lab_id
         $table->foreignId('lab_id')->nullable()->constrained('labs', 'lab_id')->onDelete('set null');
         $table->string('nama');
+        $table->string('nim', 20)->nullable(); // ← PINDAHKAN KE SINI
         $table->string('username')->unique();
         $table->string('password');
         $table->string('role');

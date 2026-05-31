@@ -81,74 +81,92 @@
             </div>
         </div>
 
-        <section class="bg-white border rounded-2xl overflow-hidden">
-            <div class="p-4 border-b flex flex-wrap justify-between items-center gap-3">
-                <h3 class="text-lg font-bold text-gray-800">Tabel Request Kebutuhan</h3>
-                <form action="{{ route('dashboard') }}" method="GET" class="flex flex-wrap items-center gap-2">
-                    <input type="date" name="filter_date" value="{{ request('filter_date') }}" class="border rounded-lg px-3 py-1.5 text-xs text-gray-600">
-                    <select name="sort_status" class="border rounded-lg px-3 py-1.5 text-xs text-gray-600">
-                        <option value="">Urutkan Status</option>
-                        <option value="asc" @selected(request('sort_status') === 'asc')>Ascending</option>
-                        <option value="desc" @selected(request('sort_status') === 'desc')>Descending</option>
-                    </select>
-                    <button type="submit" class="bg-[#0b1f5f] text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Apply</button>
-                    @if(request('filter_date') || request('sort_status'))
-                        <a href="{{ route('dashboard') }}" class="text-xs text-red-500 hover:underline">Clear</a>
-                    @endif
-                </form>
-            </div>
+<section class="bg-white border rounded-2xl overflow-hidden">
+    <div class="p-4 border-b flex flex-wrap justify-between items-center gap-3">
+        <h3 class="text-lg font-bold text-gray-800">Tabel Request Kebutuhan</h3>
+        <form action="{{ route('dashboard') }}" method="GET" class="flex flex-wrap items-center gap-2">
+            <input type="date" name="filter_date" value="{{ request('filter_date') }}"
+                   class="border rounded-lg px-3 py-1.5 text-xs text-gray-600">
+            <select name="sort_status" class="border rounded-lg px-3 py-1.5 text-xs text-gray-600">
+                <option value="">Urutkan Status</option>
+                <option value="asc"  @selected(request('sort_status') === 'asc')>Ascending</option>
+                <option value="desc" @selected(request('sort_status') === 'desc')>Descending</option>
+            </select>
+            <button type="submit" class="bg-[#0b1f5f] text-white px-3 py-1.5 rounded-lg text-xs font-semibold">
+                Apply
+            </button>
+            @if(request('filter_date') || request('sort_status'))
+                <a href="{{ route('dashboard') }}" class="text-xs text-red-500 hover:underline">Clear</a>
+            @endif
+        </form>
+    </div>
 
-            <div class="overflow-x-auto p-4">
-                <table class="w-full text-sm text-left">
-                    <thead>
-                        <tr class="border-b text-gray-500">
-                            <th class="py-3 w-10"><input type="checkbox"></th>
-                            <th class="py-3">ID Req</th>
-                            <th class="py-3">Nama Pengaju</th>
-                            <th class="py-3">Lab</th>
-                            <th class="py-3">Aset</th>
-                            <th class="py-3 text-center">Jumlah</th>
-                            <th class="py-3 text-center">Tanggal</th>
-                            <th class="py-3 text-center">Status</th>
-                            <th class="py-3 text-center">Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($requests as $req)
-                            <tr class="border-b hover:bg-gray-50">
-                                <td class="py-3"><input type="checkbox"></td>
-                                <td class="py-3 font-semibold">{{ $req->id }}</td>
-                                <td class="py-3">{{ $req->user->nama ?? 'Unknown User' }}</td>
-                                <td class="py-3">{{ $req->aset->lab->nama_lab ?? '-' }}</td>
-                                <td class="py-3">{{ $req->aset->nama_aset ?? 'Aset' }}</td>
-                                <td class="py-3 text-center">{{ $req->jumlah_request }}</td>
-                                <td class="py-3 text-center">{{ \Carbon\Carbon::parse($req->tanggal_req)->format('d-m-y') }}</td>
-                                <td class="py-3 text-center">
-                                    @if($req->status_req === 'Pending')
-                                        <span class="bg-yellow-400 text-white px-3 py-1 rounded text-xs font-semibold">Pending</span>
-                                    @elseif(in_array($req->status_req, ['Proses', 'Selesai'], true))
-                                        <span class="bg-green-600 text-white px-3 py-1 rounded text-xs font-semibold">Approved</span>
-                                    @else
-                                        <span class="bg-red-600 text-white px-3 py-1 rounded text-xs font-semibold">Rejected</span>
-                                    @endif
-                                </td>
-                                <td class="py-3 text-center">
-                                    <button
-                                        type="button"
-                                        @click="openModal({{ $req->id }}, @js($req->user->nama ?? 'Unknown User'), @js($req->aset->nama_aset ?? 'Aset'), {{ $req->jumlah_request }}, @js($req->keterangan_request))"
-                                        class="bg-[#0b1f5f] text-white px-3 py-1 rounded text-xs font-semibold"
-                                    >Detail</button>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="9" class="py-6 text-center text-gray-500">Tidak ada data request kebutuhan.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </section>
+    <div class="overflow-x-auto p-4">
+        <table class="w-full text-sm text-left">
+            <thead>
+                <tr class="border-b text-gray-500 text-xs uppercase tracking-wide">
+                    <th class="py-3 px-2">ID Req</th>
+                    <th class="py-3 px-2">Nama Pengaju</th>
+                    <th class="py-3 px-2">Lab</th>
+                    <th class="py-3 px-2">Aset</th>
+                    <th class="py-3 px-2 text-center">Jumlah</th>
+                    <th class="py-3 px-2 text-center">Tanggal</th>
+                    <th class="py-3 px-2 text-center">Status</th>
+                    <th class="py-3 px-2 text-center">Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($requestSummaries as $req)
+                    <tr class="border-b hover:bg-gray-50 transition">
+                        <td class="py-3 px-2 font-mono font-semibold text-gray-700 text-xs">
+                            {{ $req['request_id'] }}
+                        </td>
+                        <td class="py-3 px-2 font-medium text-gray-800">
+                            {{ $req['user']->nama ?? 'Unknown' }}
+                        </td>
+                        <td class="py-3 px-2 text-gray-600 text-xs">
+                            {{ $req['lab']->nama_lab ?? '-' }}
+                        </td>
+                        <td class="py-3 px-2 text-gray-600 text-xs">
+                            {{ $req['aset_names'] ?: '-' }}
+                        </td>
+                        <td class="py-3 px-2 text-center text-gray-700">
+                            {{ $req['total_request'] }}
+                        </td>
+                        <td class="py-3 px-2 text-center text-gray-500 text-xs">
+                            {{ \Carbon\Carbon::parse($req['tanggal_req'])->format('d-m-y') }}
+                        </td>
+                        <td class="py-3 px-2 text-center">
+                            @php $st = $req['status']; @endphp
+                            @if($st === 'Pending')
+                                <span class="bg-yellow-400 text-white px-2 py-1 rounded-full text-xs font-semibold">Pending</span>
+                            @elseif($st === 'Approved')
+                                <span class="bg-green-600 text-white px-2 py-1 rounded-full text-xs font-semibold">Approved</span>
+                            @elseif($st === 'Partially Approved')
+                                <span class="bg-blue-500 text-white px-2 py-1 rounded-full text-xs font-semibold">Partially</span>
+                            @else
+                                <span class="bg-red-600 text-white px-2 py-1 rounded-full text-xs font-semibold">Rejected</span>
+                            @endif
+                        </td>
+                        <td class="py-3 px-2 text-center">
+                            <a href="{{ route('lab-request.index') }}"
+                            class="w-7 h-7 rounded-full border border-gray-200 inline-flex items-center justify-center hover:bg-blue-50 transition"
+                            title="Lihat di Lab Request">
+                                <i class="fa-solid fa-pen text-blue-500 text-xs"></i>
+                            </a>
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="8" class="py-6 text-center text-gray-400 text-sm">
+                            Tidak ada data request kebutuhan.
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</section>
 
         <div x-show="showModal" style="display: none;" class="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
             <div @click.away="showModal = false" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">

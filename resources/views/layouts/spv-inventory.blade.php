@@ -34,6 +34,11 @@
                     <i class="fa-solid fa-flask"></i>
                     <span>Laboratory</span>
                 </a>
+                <a href="{{ route('lab-request.index') }}"
+                    class="flex items-center gap-3 px-3 py-2 rounded-lg {{ ($activeMenu ?? '') === 'lab-request' ? 'bg-[#0b1f5f] text-white' : 'hover:bg-gray-100 text-gray-700' }}">
+                    <i class="fa-solid fa-clipboard-list"></i>
+                    <span>Lab Request</span>
+                </a>
             </nav>
 
             <form action="{{ route('logout') }}" method="POST" class="pt-6 border-t">
